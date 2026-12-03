@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard Penjualan · ClickHouse Medallion</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Public+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #F3F6FB; --surface: #FFFFFF; --surface-soft: #F8FAFD; --ink: #172033; --muted: #69758A; --rule: #E4E9F1;
+    --blue: #4F46E5; --gold: #E6A23C; --teal: #0F9B78; --rose: #D84D67; --grid: rgba(23,32,51,.08);
+    --shadow: 0 12px 32px rgba(28, 42, 71, .06);
+    --font-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+    --font-body: "Public Sans", "Segoe UI", system-ui, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --bg: #101521; --surface: #171F2E; --surface-soft: #1D2738; --ink: #EEF2FA; --muted: #A0ACC0; --rule: #2B374B;
+      --blue: #8A91FF; --gold: #F2BA61; --teal: #4BC6A1; --rose: #F17B91; --grid: rgba(238,242,250,.1);
+      --shadow: 0 12px 32px rgba(0, 0, 0, .18);
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-padding-top: 1.5rem; }
+  body { min-height: 100vh; margin: 0; background: var(--bg); color: var(--ink); font: 400 15px/1.55 var(--font-body); }
+  .topbar { height: 68px; display: flex; align-items: center; justify-content: space-between; padding: 0 max(24px, calc((100vw - 1320px) / 2)); background: var(--surface); border-bottom: 1px solid var(--rule); }
+  .brand { display: flex; align-items: center; gap: 11px; color: var(--ink); font: 700 1.08rem/1 var(--font-display); letter-spacing: -.03em; }
+  .brand-mark { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 11px; color: #fff; background: linear-gradient(135deg, #6558F5, #3F36C8); font: 700 .9rem/1 var(--font-display); box-shadow: 0 5px 12px rgba(79,70,229,.24); }
+  .brand-name span { color: var(--blue); }
+  .topbar-meta { display: flex; align-items: center; gap: 9px; color: var(--muted); font-size: .82rem; font-weight: 600; }
+  .source-dot, .eyebrow-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--teal); box-shadow: 0 0 0 4px color-mix(in srgb, var(--teal) 12%, transparent); }
+  main { max-width: 1320px; margin: 0 auto; padding: 36px 28px 48px; }
+  h1, h2 { font-family: var(--font-display); font-weight: 700; letter-spacing: -.035em; margin: 0; }
+  h2 { font-size: 1.18rem; line-height: 1.3; }
+  .page-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 24px; }
+  .eyebrow { display: flex; align-items: center; gap: 9px; margin: 0 0 11px; color: var(--muted); font-size: .74rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+  .eyebrow-dot { width: 7px; height: 7px; box-shadow: none; }
+  .hero h1 { max-width: 28ch; font-size: clamp(2rem, 4vw, 3.25rem); line-height: 1.08; }
+  .hero .amount { color: var(--blue); }
+  .hero .delta { white-space: nowrap; }
+  .delta.up { color: var(--teal); } .delta.down { color: var(--rose); }
+  .hero-copy { max-width: 760px; }
+  .hero-copy p:last-child { color: var(--muted); max-width: 66ch; margin: 12px 0 0; font-size: .94rem; }
+  .layer-pill { display: inline-flex; align-items: center; gap: 9px; flex: 0 0 auto; margin-bottom: 5px; padding: 9px 13px; border: 1px solid var(--rule); border-radius: 999px; background: var(--surface); color: var(--muted); font-size: .78rem; font-weight: 600; }
+  .toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin: 0 0 18px; padding: 14px 16px; border: 1px solid var(--rule); border-radius: 14px; background: var(--surface); }
+  .filter-control { display: grid; gap: 4px; color: var(--muted); font-size: .72rem; font-weight: 700; }
+  select, input, button { min-height: 38px; border: 1px solid var(--rule); border-radius: 9px; background: var(--surface-soft); color: var(--ink); font: inherit; }
+  select, input { padding: 7px 10px; }
+  button { padding: 7px 13px; cursor: pointer; font-size: .82rem; font-weight: 700; }
+  button:hover:not(:disabled) { border-color: var(--blue); color: var(--blue); }
+  button:disabled { cursor: wait; opacity: .65; }
+  .custom-range { display: flex; gap: 8px; align-items: flex-end; }
+  .toolbar-meta { display: grid; gap: 4px; margin-left: auto; color: var(--muted); font-size: .76rem; }
+  .status-pill { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); font-weight: 700; }
+  .status-pill::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+  .status-success { color: var(--teal); } .status-failed { color: var(--rose); } .status-unknown { color: var(--gold); }
+  [hidden] { display: none !important; }
+  .loading { display: flex; align-items: center; gap: 10px; margin: 0 0 16px; color: var(--muted); font-size: .84rem; }
+  .spinner { width: 16px; height: 16px; border: 2px solid var(--rule); border-top-color: var(--blue); border-radius: 50%; animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .skeleton, .chart-skeleton { background: linear-gradient(100deg, var(--surface-soft) 25%, var(--rule) 50%, var(--surface-soft) 75%); background-size: 200% 100%; animation: shimmer 1.3s ease-in-out infinite; }
+  @keyframes shimmer { to { background-position: -200% 0; } }
+  .stat b.skeleton { width: 72%; height: 1.15em; color: transparent; border-radius: 6px; }
+  .chart-box { position: relative; }
+  .chart-skeleton { position: absolute; inset: 0; border-radius: 9px; }
+  .hero-chart .chart-skeleton { inset: 2px 0 12px; }
+  .event-panel { padding: 19px 22px 14px; margin: 0 0 25px; }
+  .event-panel .table-wrap { margin-top: 8px; }
+  .event-state { margin: 10px 0; color: var(--muted); font-size: .82rem; }
+  .operation { display: inline-block; padding: 2px 7px; border-radius: 999px; background: var(--surface-soft); color: var(--muted); font-size: .68rem; font-weight: 700; }
+  .operation.insert, .operation.snapshot { color: var(--teal); }
+  .operation.update { color: var(--blue); }
+  .operation.delete { color: var(--rose); }
+  .drilldown { width: min(680px, calc(100vw - 28px)); max-height: min(80vh, 720px); padding: 0; border: 1px solid var(--rule); border-radius: 18px; background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
+  .drilldown::backdrop { background: rgba(10, 16, 28, .55); }
+  .dialog-inner { padding: 21px 23px; }
+  .dialog-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+  .dialog-head button { flex: 0 0 auto; }
+  .detail-state { color: var(--muted); font-size: .84rem; }
+  .clickable-chart { cursor: pointer; }
+  .panel { min-width: 0; border: 1px solid var(--rule); border-radius: 18px; background: var(--surface); box-shadow: var(--shadow); }
+  .trend-panel { padding: 22px 24px 12px; }
+  .panel-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 18px; }
+  .sub { color: var(--muted); font-size: .84rem; margin: 5px 0 0; max-width: 62ch; }
+  .chart-hint { padding: 6px 10px; border-radius: 8px; background: var(--surface-soft); color: var(--muted); font-size: .74rem; font-weight: 600; white-space: nowrap; }
+  .hero-chart { position: relative; height: 300px; margin-top: 14px; }
+  .empty-state { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: var(--muted); font-size: .84rem; text-align: center; }
+  .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin: 18px 0 24px; }
+  .stat { position: relative; min-height: 142px; padding: 18px 19px; overflow: hidden; }
+  .stat::after { content: ""; position: absolute; width: 84px; height: 84px; right: -25px; bottom: -34px; border-radius: 50%; background: var(--stat-tint, rgba(79,70,229,.08)); }
+  .stat.revenue { --stat-tint: rgba(79,70,229,.1); --stat-color: var(--blue); }
+  .stat.profit { --stat-tint: rgba(15,155,120,.1); --stat-color: var(--teal); }
+  .stat.orders { --stat-tint: rgba(230,162,60,.13); --stat-color: var(--gold); }
+  .stat.average { --stat-tint: rgba(216,77,103,.1); --stat-color: var(--rose); }
+  .stat-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; color: var(--muted); font-size: .8rem; font-weight: 600; }
+  .stat-icon { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 10px; color: var(--stat-color); background: var(--stat-tint); font: 700 .82rem/1 var(--font-display); }
+  .stat b { position: relative; z-index: 1; display: block; margin: 13px 0 4px; color: var(--ink); font: 700 clamp(1.45rem, 2.2vw, 1.9rem)/1.1 var(--font-display); letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+  .stat-note { position: relative; z-index: 1; color: var(--muted); font-size: .73rem; }
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-bottom: 26px; }
+  .grid > section { padding: 21px 22px 16px; }
+  .chart-box { position: relative; height: 270px; margin-top: 14px; }
+  .table-wrap { width: 100%; overflow-x: auto; margin-top: 14px; }
+  table { width: 100%; border-collapse: collapse; font-size: .82rem; }
+  th { text-align: left; font-size: .72rem; font-weight: 700; color: var(--muted); padding: 10px 10px 10px 0; border-bottom: 1px solid var(--rule); white-space: nowrap; }
+  td { padding: 11px 10px 11px 0; border-bottom: 1px solid var(--grid); }
+  tbody tr:last-child td { border-bottom: 0; }
+  tbody tr:hover { background: var(--surface-soft); }
+  th.n, td.n { text-align: right; font-variant-numeric: tabular-nums; padding-right: 0; white-space: nowrap; }
+  td.rank { color: var(--muted); width: 2rem; font-variant-numeric: tabular-nums; }
+  footer { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; color: var(--muted); font-size: .78rem; border-top: 1px solid var(--rule); padding-top: 17px; }
+  footer code { padding: 2px 6px; border-radius: 5px; background: var(--surface-soft); color: var(--blue); font-size: .76rem; }
+  #error { display: none; border: 1px solid color-mix(in srgb, var(--rose) 35%, var(--rule)); border-left: 4px solid var(--rose); border-radius: 10px; padding: 12px 15px; margin: 0 0 18px; background: var(--surface); color: var(--ink); }
+  @media (max-width: 900px) {
+    main { padding: 28px 20px 40px; }
+    .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 640px) {
+    .topbar { height: 60px; padding: 0 16px; }
+    .topbar-meta { font-size: .72rem; }
+    main { padding: 25px 15px 32px; }
+    .page-heading { display: block; margin-bottom: 19px; }
+    .hero h1 { font-size: clamp(1.85rem, 9vw, 2.5rem); }
+    .layer-pill { margin-top: 14px; }
+    .toolbar { align-items: stretch; gap: 10px; padding: 12px; }
+    .filter-control, .filter-control select { width: 100%; }
+    .custom-range { width: 100%; }
+    .custom-range .filter-control { min-width: 0; flex: 1; }
+    .custom-range input { width: 100%; }
+    .toolbar-meta { width: 100%; margin-left: 0; }
+    .toolbar > button { flex: 1; }
+    .trend-panel { padding: 17px 15px 8px; }
+    .panel-heading { display: block; }
+    .chart-hint { display: inline-block; margin-top: 10px; }
+    .hero-chart { height: 245px; }
+    .stats { gap: 10px; margin: 12px 0 18px; }
+    .stat { min-height: 128px; padding: 14px 13px; }
+    .stat-top { align-items: flex-start; font-size: .72rem; }
+    .stat-icon { width: 28px; height: 28px; }
+    .stat b { margin-top: 12px; font-size: 1.45rem; }
+    .grid { grid-template-columns: 1fr; gap: 12px; margin-bottom: 19px; }
+    .grid > section { padding: 17px 15px 13px; }
+    .event-panel { padding: 16px 15px 12px; }
+    .dialog-inner { padding: 17px 15px; }
+    .chart-box { height: 245px; }
+    table { min-width: 430px; }
+    footer { font-size: .72rem; }
+  }
+  :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand" aria-label="Ecommerce analytics">
+    <span class="brand-mark" aria-hidden="true">E</span>
+    <span class="brand-name">ecom<span>pulse</span></span>
+  </div>
+  <div class="topbar-meta"><span class="source-dot" aria-hidden="true"></span>ClickHouse · Gold + Bronze CDC</div>
+</header>
+<main id="main" aria-busy="true">
+  <div id="error" role="alert"></div>
+  <div id="loading" class="loading" role="status"><span class="spinner" aria-hidden="true"></span> Memuat ringkasan penjualan…</div>
+
+  <section class="hero" aria-labelledby="headline">
+    <div class="page-heading">
+      <div class="hero-copy">
+        <p class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Analytics / Sales overview</p>
+        <h1 id="headline">Memuat data penjualan…</h1>
+        <p id="lede"></p>
+      </div>
+    </div>
+  </section>
+
+  <section class="toolbar" aria-label="Filter dan status data">
+    <label class="filter-control" for="periodFilter">Periode metrik
+      <select id="periodFilter">
+        <option value="all">Semua waktu</option>
+        <option value="30d">30 hari terakhir</option>
+        <option value="ytd">Tahun ini</option>
+        <option value="custom">Rentang tanggal</option>
+      </select>
+    </label>
+    <div id="customRange" class="custom-range" hidden>
+      <label class="filter-control" for="dateFrom">Dari
+        <input id="dateFrom" type="date">
+      </label>
+      <label class="filter-control" for="dateTo">Sampai
+        <input id="dateTo" type="date">
+      </label>
+      <button id="applyRange" type="button">Terapkan</button>
+    </div>
+    <div class="toolbar-meta">
+      <span id="pipelineBadge" class="status-pill status-unknown" role="status" aria-live="polite">Status pipeline: memeriksa…</span>
+      <span id="freshnessText" aria-live="polite">Gold terakhir diperbarui (UTC): memeriksa…</span>
+    </div>
+    <button id="refreshButton" type="button">Perbarui metrik</button>
+  </section>
+
+  <section class="panel trend-panel" aria-labelledby="trendTitle">
+    <div class="panel-heading">
+      <div>
+        <h2 id="trendTitle">Tren penjualan</h2>
+        <p class="sub">Pendapatan bersih dan margin kotor bulanan</p>
+      </div>
+      <span class="chart-hint">Pendapatan · Margin</span>
+    </div>
+    <div class="hero-chart"><div class="chart-skeleton" aria-hidden="true"></div><canvas id="monthlyChart" aria-label="Pendapatan bersih dan margin kotor per bulan" role="img"></canvas><p id="monthlyChartEmpty" class="empty-state" hidden>Tidak ada data untuk periode ini.</p></div>
+  </section>
+
+  <section class="stats" aria-label="Ringkasan periode terpilih">
+    <div class="panel stat revenue">
+      <div class="stat-top"><span>Pendapatan bersih</span><span class="stat-icon" aria-hidden="true">Rp</span></div>
+      <b id="sRevenue" class="skeleton">–</b><span class="stat-note">Dari order selesai</span>
+    </div>
+    <div class="panel stat profit">
+      <div class="stat-top"><span>Laba kotor</span><span class="stat-icon" aria-hidden="true">↗</span></div>
+      <b id="sProfit" class="skeleton">–</b><span class="stat-note" id="sProfitNote">Margin kotor</span>
+    </div>
+    <div class="panel stat orders">
+      <div class="stat-top"><span>Order selesai</span><span class="stat-icon" aria-hidden="true">#</span></div>
+      <b id="sOrders" class="skeleton">–</b><span class="stat-note">Total order completed</span>
+    </div>
+    <div class="panel stat average">
+      <div class="stat-top"><span>Rata-rata per order</span><span class="stat-icon" aria-hidden="true">◎</span></div>
+      <b id="sAov" class="skeleton">–</b><span class="stat-note" id="sCustNote">Nilai rata-rata per order</span>
+    </div>
+  </section>
+
+  <div class="grid">
+    <section class="panel">
+      <h2>Kategori paling menguntungkan</h2>
+      <p class="sub">Pilih kategori untuk melihat produk teratasnya.</p>
+      <div class="chart-box"><div class="chart-skeleton" aria-hidden="true"></div><canvas id="categoryChart" class="clickable-chart" role="img" aria-label="Pendapatan dan laba per kategori"></canvas><p id="categoryChartEmpty" class="empty-state" hidden>Tidak ada data untuk periode ini.</p></div>
+    </section>
+
+    <section class="panel">
+      <h2>Segmen pelanggan</h2>
+      <p class="sub">Distribusi nilai belanja berdasarkan segmentasi RFM.</p>
+      <div class="chart-box"><div class="chart-skeleton" aria-hidden="true"></div><canvas id="segmentChart" role="img" aria-label="Nilai belanja per segmen RFM"></canvas><p id="segmentChartEmpty" class="empty-state" hidden>Tidak ada data untuk periode ini.</p></div>
+    </section>
+
+    <section class="panel">
+      <h2>Penjualan per provinsi</h2>
+      <p class="sub">Pilih provinsi untuk melihat produk teratas di wilayah tersebut.</p>
+      <div class="chart-box"><div class="chart-skeleton" aria-hidden="true"></div><canvas id="provinceChart" class="clickable-chart" role="img" aria-label="Pendapatan per provinsi"></canvas><p id="provinceChartEmpty" class="empty-state" hidden>Tidak ada data untuk periode ini.</p></div>
+    </section>
+
+    <section class="panel">
+      <h2>Produk teratas</h2>
+      <p class="sub">Sepuluh produk dengan pendapatan bersih tertinggi pada periode terpilih.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th></th><th>Produk</th><th class="n">Unit</th><th class="n">Pendapatan</th><th class="n">Margin</th></tr></thead>
+          <tbody id="productRows"><tr><td colspan="5"><span class="skeleton" style="display:block;width:90%;height:13px;border-radius:5px" aria-label="Memuat produk"></span></td></tr></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <section class="panel event-panel" aria-labelledby="eventTitle">
+    <div class="panel-heading">
+      <div>
+        <h2 id="eventTitle">Event CDC terbaru</h2>
+        <p class="sub">Event Bronze diperbarui otomatis tiap 5 detik; tidak otomatis mengubah metrik Gold.</p>
+      </div>
+      <span class="chart-hint">Polling · 5 detik</span>
+    </div>
+    <p id="eventState" class="event-state" role="status">Memuat event CDC…</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Waktu diterima (UTC)</th><th>Tabel</th><th>Operasi</th><th>Key</th><th>Perubahan</th></tr></thead>
+        <tbody id="eventRows"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <footer>
+    <span>Sumber metrik:</span> <code>gold.fact_sales</code> <span>di ClickHouse · Pipeline Bronze → Silver → Gold · Pendapatan menghitung order berstatus</span> <em>completed</em>.
+  </footer>
+</main>
+
+<dialog id="detailDialog" class="drilldown" aria-labelledby="detailTitle">
+  <div class="dialog-inner">
+    <div class="dialog-head">
+      <div>
+        <h2 id="detailTitle">Detail produk</h2>
+        <p id="detailSubtitle" class="sub"></p>
+      </div>
+      <button id="closeDetail" type="button" aria-label="Tutup detail">Tutup</button>
+    </div>
+    <p id="detailState" class="detail-state" role="status"></p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th></th><th>Produk</th><th class="n">Unit</th><th class="n">Pendapatan</th><th class="n">Margin</th></tr></thead>
+        <tbody id="detailRows"></tbody>
+      </table>
+    </div>
+  </div>
+</dialog>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const idr = n => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', notation: 'compact', maximumFractionDigits: 1 }).format(n);
+const num = n => new Intl.NumberFormat('id-ID').format(n);
+const pct = n => new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 }).format(n) + '%';
+const get = path => fetch('/api/' + path).then(r => { if (!r.ok) throw new Error(path + ' → HTTP ' + r.status); return r.json(); });
+const $ = id => document.getElementById(id);
+const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const api = (path, params = {}) => {
+  const query = new URLSearchParams();
+  Object.entries(params).forEach(([key, value]) => {
+    if (value !== null && value !== undefined && value !== '') query.set(key, value);
+  });
+  const suffix = query.toString();
+  return get(path + (suffix ? '?' + suffix : ''));
+};
+const chartFor = (canvas, config) => {
+  const previous = Chart.getChart(canvas);
+  if (previous) previous.destroy();
+  return new Chart($(canvas), config);
+};
+let activeRange = { from: null, to: null, label: 'Semua waktu' };
+
+function hasRows(canvas, rows) {
+  const previous = Chart.getChart($(canvas));
+  if (previous) previous.destroy();
+  const empty = rows.length === 0;
+  $(canvas).hidden = empty;
+  $(canvas + 'Empty').hidden = !empty;
+  return !empty;
+}
+
+Chart.defaults.font.family = css('--font-body');
+Chart.defaults.color = css('--muted');
+Chart.defaults.maintainAspectRatio = false;
+const axis = (extra = {}) => ({ grid: { color: css('--grid') }, border: { display: false }, ...extra });
+
+function getRange() {
+  const preset = $('periodFilter').value;
+  if (preset === 'all') return { from: null, to: null, label: 'Semua waktu' };
+  if (preset === 'custom') {
+    const from = $('dateFrom').value;
+    const to = $('dateTo').value;
+    if (!from || !to) throw new Error('Pilih tanggal awal dan akhir terlebih dahulu.');
+    if (from > to) throw new Error('Tanggal awal harus sama dengan atau sebelum tanggal akhir.');
+    return { from, to, label: `${from} – ${to}` };
+  }
+  const now = new Date();
+  const to = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
+  if (preset === 'ytd') return { from: `${now.getFullYear()}-01-01`, to, label: `Tahun ${now.getFullYear()}` };
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 29);
+  const from = [start.getFullYear(), String(start.getMonth() + 1).padStart(2, '0'), String(start.getDate()).padStart(2, '0')].join('-');
+  return { from, to, label: '30 hari terakhir' };
+}
+
+function monthLabel(ym) {
+  const [y, m] = ym.split('-').map(Number);
+  return new Date(y, m - 1, 1).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
+}
+
+function hasCompleteMonths(range) {
+  if (!range.from && !range.to) return true;
+  if (!range.from || !range.to) return false;
+  const from = new Date(`${range.from}T00:00:00`);
+  const to = new Date(`${range.to}T00:00:00`);
+  return from.getDate() === 1 && to.getDate() === new Date(to.getFullYear(), to.getMonth() + 1, 0).getDate();
+}
+
+function renderHero(kpi, monthly) {
+  if (monthly.length) {
+    const up = kpi.momGrowthPct == null ? null : kpi.momGrowthPct >= 0;
+    const showGrowth = kpi.momGrowthPct != null && hasCompleteMonths(activeRange);
+    const delta = !showGrowth ? '' :
+      ` <span class="delta ${up ? 'up' : 'down'}">${up ? 'naik' : 'turun'} ${pct(Math.abs(kpi.momGrowthPct))}</span> dari bulan sebelumnya`;
+    $('headline').innerHTML = `Pendapatan ${monthLabel(kpi.latestMonth)} <span class="amount">${idr(kpi.latestMonthRevenue)}</span>${delta ? `,${delta}.` : '.'}`;
+    const best = monthly.reduce((a, b) => (b.netRevenue > a.netRevenue ? b : a));
+    $('lede').textContent = `Bulan terkuat pada periode ${activeRange.label} adalah ${monthLabel(best.month)} (${idr(best.netRevenue)}).` +
+      (showGrowth ? '' : ' Perubahan bulanan tidak ditampilkan untuk rentang parsial.');
+  } else {
+    $('headline').textContent = 'Tidak ada penjualan pada periode ini';
+    $('lede').textContent = 'Coba pilih rentang tanggal lain. Metrik dan grafik mengikuti periode yang dipilih.';
+  }
+
+  if (!hasRows('monthlyChart', monthly)) return;
+  chartFor('monthlyChart', {
+    data: {
+      labels: monthly.map(m => m.month),
+      datasets: [
+        { type: 'bar', label: 'Pendapatan bersih', data: monthly.map(m => m.netRevenue), backgroundColor: css('--blue'), borderRadius: 3, yAxisID: 'y', order: 2 },
+        { type: 'line', label: 'Margin kotor (%)', data: monthly.map(m => m.grossMarginPct), borderColor: css('--gold'), backgroundColor: css('--gold'), borderWidth: 2.5, pointRadius: 3, tension: .3, yAxisID: 'y1', order: 1 }
+      ]
+    },
+    options: {
+      interaction: { mode: 'index', intersect: false },
+      plugins: { legend: { position: 'bottom', labels: { usePointStyle: true, boxWidth: 8 } },
+                 tooltip: { callbacks: { label: c => c.dataset.yAxisID === 'y' ? ` ${c.dataset.label}: ${idr(c.parsed.y)}` : ` ${c.dataset.label}: ${pct(c.parsed.y)}` } } },
+      scales: {
+        x: { grid: { display: false }, border: { display: false } },
+        y: axis({ ticks: { callback: v => idr(v) } }),
+        y1: { position: 'right', min: 0, max: 50, grid: { display: false }, border: { display: false }, ticks: { callback: v => v + '%' } }
+      }
+    }
+  });
+}
+
+function renderStats(kpi) {
+  $('sRevenue').textContent = idr(kpi.totalRevenue);
+  $('sProfit').textContent = idr(kpi.totalProfit);
+  $('sProfitNote').textContent = `Laba kotor, margin ${pct(kpi.marginPct)}`;
+  $('sOrders').textContent = num(kpi.totalOrders);
+  $('sAov').textContent = idr(kpi.avgOrderValue);
+  $('sCustNote').textContent = `Rata-rata per order, ${num(kpi.totalCustomers)} pelanggan aktif`;
+}
+
+function renderCategories(rows) {
+  if (!hasRows('categoryChart', rows)) return;
+  chartFor('categoryChart', {
+    type: 'bar',
+    data: { labels: rows.map(r => r.category), datasets: [
+      { label: 'Pendapatan bersih', data: rows.map(r => r.netRevenue), backgroundColor: css('--blue'), borderRadius: 3 },
+      { label: 'Laba kotor', data: rows.map(r => r.grossProfit), backgroundColor: css('--teal'), borderRadius: 3 } ] },
+    options: { indexAxis: 'y',
+      onClick: (event, elements) => {
+        if (elements.length) openProductDetail('category', rows[elements[0].index].category);
+      },
+      plugins: { legend: { position: 'bottom', labels: { usePointStyle: true, boxWidth: 8 } },
+                 tooltip: { callbacks: { label: c => ` ${c.dataset.label}: ${idr(c.parsed.x)}` } } },
+      scales: { x: axis({ ticks: { callback: v => idr(v) } }), y: { grid: { display: false }, border: { display: false } } } }
+  });
+}
+
+function renderSegments(rows) {
+  if (!hasRows('segmentChart', rows)) return;
+  const colors = [css('--blue'), css('--teal'), css('--gold'), css('--rose'), '#7B8794', '#A9B4C0'];
+  chartFor('segmentChart', {
+    type: 'doughnut',
+    data: { labels: rows.map(r => r.segment), datasets: [{ data: rows.map(r => r.monetary), backgroundColor: colors, borderColor: css('--bg'), borderWidth: 3 }] },
+    options: { cutout: '58%',
+      plugins: { legend: { position: 'right', labels: { usePointStyle: true, boxWidth: 8 } },
+                 tooltip: { callbacks: { label: c => ` ${c.label}: ${idr(c.parsed)} · ${num(rows[c.dataIndex].customers)} pelanggan` } } } }
+  });
+}
+
+function renderProvinces(rows) {
+  if (!hasRows('provinceChart', rows)) return;
+  chartFor('provinceChart', {
+    type: 'bar',
+    data: { labels: rows.map(r => r.province), datasets: [{ label: 'Pendapatan bersih', data: rows.map(r => r.netRevenue), backgroundColor: css('--blue'), borderRadius: 3 }] },
+    options: { indexAxis: 'y',
+      onClick: (event, elements) => {
+        if (elements.length) openProductDetail('province', rows[elements[0].index].province);
+      },
+      plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => ` ${idr(c.parsed.x)} · ${num(rows[c.dataIndex].customers)} pelanggan` } } },
+      scales: { x: axis({ ticks: { callback: v => idr(v) } }), y: { grid: { display: false }, border: { display: false } } } }
+  });
+}
+
+function renderProducts(rows) {
+  $('productRows').innerHTML = rows.length ? rows.map(p => `
+    <tr><td class="rank">${p.rank}</td>
+        <td>${esc(p.productName)}<br><small style="color:var(--muted)">${esc(p.category)} · ${esc(p.brand)}</small></td>
+        <td class="n">${num(p.unitsSold)}</td><td class="n">${idr(p.netRevenue)}</td><td class="n">${pct(p.marginPct)}</td></tr>`).join('') :
+    '<tr><td colspan="5" class="detail-state">Tidak ada produk untuk periode ini.</td></tr>';
+}
+
+async function loadDashboard() {
+  $('loading').hidden = false;
+  $('refreshButton').disabled = true;
+  $('error').style.display = 'none';
+  try {
+    const range = getRange();
+    const params = { from: range.from, to: range.to };
+    const [kpi, monthly, categories, segments, provinces, products] = await Promise.all([
+      api('kpi', params), api('monthly', params), api('categories', params),
+      api('rfm-segments', params), api('provinces', params),
+      api('top-products', { ...params, limit: 10 })
+    ]);
+    activeRange = range;
+    renderHero(kpi, monthly); renderStats(kpi); renderCategories(categories);
+    renderSegments(segments); renderProvinces(provinces); renderProducts(products);
+  } catch (e) {
+    const box = $('error'); box.style.display = 'block';
+    box.textContent = 'Gagal memuat metrik: ' + e.message;
+  } finally {
+    $('loading').hidden = true;
+    $('refreshButton').disabled = false;
+    $('main').setAttribute('aria-busy', 'false');
+    document.querySelectorAll('.chart-skeleton').forEach(el => { el.hidden = true; });
+    document.querySelectorAll('.skeleton').forEach(el => { el.classList.remove('skeleton'); });
+  }
+}
+
+async function loadPipelineStatus() {
+  try {
+    const status = await get('status');
+    const label = status.status === 'success' ? 'Berhasil' : status.status === 'failed' ? 'Gagal' : 'Belum ada run';
+    const badge = $('pipelineBadge');
+    badge.className = `status-pill status-${status.status}`;
+    badge.textContent = `Status pipeline: ${label}${status.lastStage ? ` · ${status.lastStage}` : ''}`;
+    $('freshnessText').textContent = status.goldUpdatedAt
+      ? `Gold terakhir diperbarui (UTC): ${status.goldUpdatedAt}`
+      : 'Gold belum memiliki waktu pembaruan tercatat';
+    if (status.status === 'failed' && status.message) badge.title = status.message;
+  } catch (e) {
+    $('pipelineBadge').className = 'status-pill status-failed';
+    $('pipelineBadge').textContent = 'Status pipeline tidak tersedia';
+    $('freshnessText').textContent = 'Gagal membaca status pipeline';
+  }
+}
+
+async function loadRecentEvents() {
+  try {
+    const rows = await api('cdc/recent', { limit: 12 });
+    $('eventRows').innerHTML = rows.map(event => `
+      <tr>
+        <td>${esc(event.receivedAt)}</td>
+        <td>${esc(event.tableName)}</td>
+        <td><span class="operation ${esc(event.operation.toLowerCase())}">${esc(event.operation)}</span></td>
+        <td>${esc(event.recordKey || '—')}</td>
+        <td><code>${esc(event.detail || '—')}</code></td>
+      </tr>`).join('');
+    $('eventState').textContent = rows.length ? `${num(rows.length)} event terbaru dari Bronze` : 'Belum ada event CDC di Bronze.';
+  } catch (e) {
+    $('eventRows').innerHTML = '';
+    $('eventState').textContent = 'Gagal memuat event CDC: ' + e.message;
+  }
+}
+
+async function openProductDetail(filter, value) {
+  const range = activeRange;
+  const dialog = $('detailDialog');
+  $('detailTitle').textContent = filter === 'category' ? `Kategori: ${value}` : `Provinsi: ${value}`;
+  $('detailSubtitle').textContent = `Produk teratas · ${range.label}`;
+  $('detailRows').innerHTML = '';
+  $('detailState').textContent = 'Memuat produk…';
+  dialog.showModal();
+  try {
+    const rows = await api('top-products', { from: range.from, to: range.to, limit: 10, [filter]: value });
+    $('detailRows').innerHTML = rows.map(p => `
+      <tr><td class="rank">${p.rank}</td>
+          <td>${esc(p.productName)}<br><small style="color:var(--muted)">${esc(p.category)} · ${esc(p.brand)}</small></td>
+          <td class="n">${num(p.unitsSold)}</td><td class="n">${idr(p.netRevenue)}</td><td class="n">${pct(p.marginPct)}</td></tr>`).join('');
+    $('detailState').textContent = rows.length ? `${num(rows.length)} produk ditemukan.` : 'Tidak ada produk pada filter ini.';
+  } catch (e) {
+    $('detailState').textContent = 'Gagal memuat detail: ' + e.message;
+  }
+}
+
+$('periodFilter').addEventListener('change', () => {
+  const custom = $('periodFilter').value === 'custom';
+  $('customRange').hidden = !custom;
+  if (!custom) loadDashboard();
+});
+$('applyRange').addEventListener('click', loadDashboard);
+$('refreshButton').addEventListener('click', loadDashboard);
+$('closeDetail').addEventListener('click', () => $('detailDialog').close());
+$('detailDialog').addEventListener('click', event => {
+  if (event.target === $('detailDialog')) $('detailDialog').close();
+});
+
+loadDashboard();
+loadPipelineStatus();
+loadRecentEvents();
+setInterval(loadRecentEvents, 5000);
+setInterval(loadPipelineStatus, 30000);
+</script>
+</body>
+</html>

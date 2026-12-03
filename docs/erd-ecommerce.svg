@@ -1,0 +1,407 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="3000" height="1980" viewBox="0 0 3000 1980" role="img" aria-labelledby="title description">
+  <title id="title">ERD dan aliran data E-Commerce Analytics</title>
+  <desc id="description">Skema relasional PostgreSQL, aliran Debezium dan Kafka, layer Bronze dan Silver ClickHouse, star schema Gold, data marts, metadata, dan dashboard.</desc>
+  <defs>
+    <marker id="arrow-blue" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#6273E8"/>
+    </marker>
+    <marker id="arrow-teal" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#149879"/>
+    </marker>
+    <marker id="arrow-gold" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#D59832"/>
+    </marker>
+    <style>
+      text { font-family: "Segoe UI", Arial, sans-serif; fill: #172033; }
+      .title { font-size: 40px; font-weight: 750; letter-spacing: -1px; }
+      .subtitle { font-size: 18px; fill: #66748A; }
+      .panel { fill: #FFFFFF; stroke: #DFE6F0; stroke-width: 2; }
+      .panel-title { font-size: 23px; font-weight: 700; }
+      .panel-note { font-size: 14px; fill: #66748A; }
+      .card { fill: #FFFFFF; stroke: #DCE4EF; stroke-width: 1.5; }
+      .card-header-blue { fill: #EEF1FF; }
+      .card-header-teal { fill: #E8F7F2; }
+      .card-header-gold { fill: #FFF4DE; }
+      .entity { font-size: 17px; font-weight: 700; }
+      .schema { font-size: 12px; font-weight: 700; letter-spacing: .8px; fill: #758197; }
+      .field { font-size: 14px; }
+      .field-small { font-size: 12px; }
+      .type { fill: #718097; }
+      .key { font-size: 11px; font-weight: 800; fill: #FFFFFF; }
+      .key-pk { fill: #5146D8; }
+      .key-fk { fill: #10876B; }
+      .muted { fill: #69758A; }
+      .blue { fill: #5146D8; }
+      .teal { fill: #10876B; }
+      .gold { fill: #B77B1A; }
+      .line-source { fill: none; stroke: #6273E8; stroke-width: 3; marker-end: url(#arrow-blue); }
+      .line-flow { fill: none; stroke: #149879; stroke-width: 3; marker-end: url(#arrow-teal); }
+      .line-derived { fill: none; stroke: #D59832; stroke-width: 2.5; stroke-dasharray: 8 7; marker-end: url(#arrow-gold); }
+      .icon-circle { fill: #FFFFFF; stroke: #D8E0EC; stroke-width: 1.5; }
+      .icon-text { font-size: 11px; font-weight: 800; fill: #5146D8; text-anchor: middle; }
+      .rel { font-size: 12px; font-weight: 700; fill: #5146D8; }
+      .callout { fill: #F7F9FD; stroke: #E0E7F1; stroke-width: 1.2; }
+      .callout-text { font-size: 13px; fill: #536178; }
+      .mart-title { font-size: 14px; font-weight: 700; }
+      .mart-desc { font-size: 12px; fill: #69758A; }
+      .flow-title { font-size: 14px; font-weight: 700; text-anchor: middle; }
+      .flow-sub { font-size: 11px; fill: #69758A; text-anchor: middle; }
+    </style>
+  </defs>
+
+  <rect width="3000" height="1980" fill="#F3F6FB"/>
+  <rect x="24" y="160" width="2952" height="1710" rx="28" fill="none" stroke="#2496ED" stroke-width="3" stroke-dasharray="14 8"/>
+  <rect x="2360" y="37" width="590" height="63" rx="18" fill="#EAF6FF" stroke="#A8D9F5" stroke-width="1.5"/>
+  <g aria-label="Docker Compose logo">
+    <path d="M2382 67 h12 v-9 h11 v9 h12 v-9 h11 v9 h10 v10 h-7 c-3 10-12 15-27 15h-7c-12 0-19-5-21-15h-6z" fill="#2496ED"/>
+    <rect x="2393" y="53" width="10" height="7" rx="1" fill="#2496ED"/>
+    <rect x="2407" y="53" width="10" height="7" rx="1" fill="#2496ED"/>
+    <rect x="2421" y="53" width="10" height="7" rx="1" fill="#2496ED"/>
+    <circle cx="2420" cy="82" r="2" fill="#FFFFFF"/>
+  </g>
+  <text x="2450" y="65" font-size="16" font-weight="750" fill="#176B9A">Docker Compose</text>
+  <text x="2450" y="85" font-size="12" fill="#55758A">SELURUH SERVICE BERJALAN DI CONTAINER</text>
+  <text x="52" y="67" class="title">ERD &amp; DATA FLOW · E-COMMERCE ANALYTICS</text>
+  <text x="54" y="103" class="subtitle">PostgreSQL → Debezium/Kafka CDC → ClickHouse Medallion → Gold star schema → Spring Boot Dashboard</text>
+
+  <g transform="translate(52 128)">
+    <rect width="18" height="18" rx="4" class="key-pk"/><text x="26" y="14" class="panel-note">Primary key</text>
+    <rect x="150" width="18" height="18" rx="4" class="key-fk"/><text x="176" y="14" class="panel-note">Foreign key / logical join</text>
+    <line x1="370" y1="9" x2="412" y2="9" class="line-derived"/><text x="423" y="14" class="panel-note">Agregasi / turunan</text>
+    <text x="615" y="14" class="panel-note">PK/FK pada ClickHouse adalah relasi logis; engine tidak menegakkan constraint referensial.</text>
+  </g>
+
+  <!-- PostgreSQL operational model -->
+  <rect x="40" y="170" width="840" height="1680" rx="22" class="panel"/>
+  <circle cx="82" cy="216" r="22" fill="#336791"/>
+  <path d="M69 213c0-7 5-12 13-12s13 5 13 12v5c0 4-3 7-7 7h-3l-2-7h-5l-2 7h-3l-2-7c-2-1-2-3-2-5z" fill="#FFFFFF"/>
+  <path d="M90 216v7c0 4-2 6-5 7" fill="none" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round"/>
+  <circle cx="78" cy="211" r="1.3" fill="#336791"/>
+  <circle cx="87" cy="211" r="1.3" fill="#336791"/>
+  <text x="116" y="222" class="panel-title">PostgreSQL · public</text>
+  <text x="65" y="253" class="panel-note">Sumber transaksi · PK/FK ditegakkan oleh database</text>
+
+  <path d="M247 590 L247 650 L247 690" class="line-source"/>
+  <text x="260" y="653" class="rel">1 : N</text>
+  <path d="M652 590 L652 650 L652 690" class="line-source"/>
+  <text x="665" y="653" class="rel">1 : N</text>
+  <path d="M435 810 L452 810 L470 810" class="line-source"/>
+  <text x="438" y="794" class="rel">1 : N</text>
+
+  <g>
+    <rect x="65" y="280" width="365" height="310" rx="13" class="card"/>
+    <path d="M65 293 Q65 280 78 280 H417 Q430 280 430 293 V328 H65 Z" class="card-header-blue"/>
+    <circle cx="91" cy="304" r="13" fill="#FFFFFF"/><text x="91" y="308" class="icon-text">T</text>
+    <text x="114" y="310" class="entity">customers</text>
+    <text x="404" y="308" class="schema" text-anchor="end">TABLE</text>
+    <text x="83" y="359" class="field"><tspan class="key key-pk"> PK </tspan><tspan dx="7">customer_id</tspan><tspan class="type" dx="8">integer</tspan></text>
+    <text x="83" y="386" class="field">full_name <tspan class="type" dx="8">text</tspan></text>
+    <text x="83" y="413" class="field">email <tspan class="type" dx="8">text</tspan></text>
+    <text x="83" y="440" class="field">city <tspan class="type" dx="8">text</tspan></text>
+    <text x="83" y="467" class="field">province <tspan class="type" dx="8">text</tspan></text>
+    <text x="83" y="494" class="field">signup_date <tspan class="type" dx="8">date</tspan></text>
+    <text x="83" y="521" class="field">gender <tspan class="type" dx="8">text</tspan></text>
+    <text x="83" y="560" class="panel-note">Satu pelanggan dapat membuat banyak order.</text>
+  </g>
+
+  <g>
+    <rect x="470" y="280" width="365" height="310" rx="13" class="card"/>
+    <path d="M470 293 Q470 280 483 280 H822 Q835 280 835 293 V328 H470 Z" class="card-header-blue"/>
+    <circle cx="496" cy="304" r="13" fill="#FFFFFF"/><text x="496" y="308" class="icon-text">T</text>
+    <text x="519" y="310" class="entity">products</text>
+    <text x="809" y="308" class="schema" text-anchor="end">TABLE</text>
+    <text x="488" y="359" class="field"><tspan class="key key-pk"> PK </tspan><tspan dx="7">product_id</tspan><tspan class="type" dx="8">integer</tspan></text>
+    <text x="488" y="386" class="field">product_name <tspan class="type" dx="8">text</tspan></text>
+    <text x="488" y="413" class="field">category <tspan class="type" dx="8">text</tspan></text>
+    <text x="488" y="440" class="field">brand <tspan class="type" dx="8">text</tspan></text>
+    <text x="488" y="467" class="field">unit_price <tspan class="type" dx="8">numeric(12,2)</tspan></text>
+    <text x="488" y="494" class="field">cost_price <tspan class="type" dx="8">numeric(12,2)</tspan></text>
+    <text x="488" y="560" class="panel-note">Produk direferensikan oleh item order.</text>
+  </g>
+
+  <g>
+    <rect x="65" y="690" width="365" height="300" rx="13" class="card"/>
+    <path d="M65 703 Q65 690 78 690 H417 Q430 690 430 703 V738 H65 Z" class="card-header-blue"/>
+    <circle cx="91" cy="714" r="13" fill="#FFFFFF"/><text x="91" y="718" class="icon-text">T</text>
+    <text x="114" y="720" class="entity">orders</text>
+    <text x="404" y="718" class="schema" text-anchor="end">TABLE</text>
+    <text x="83" y="770" class="field"><tspan class="key key-pk"> PK </tspan><tspan dx="7">order_id</tspan><tspan class="type" dx="8">integer</tspan></text>
+    <text x="83" y="798" class="field"><tspan class="key key-fk"> FK </tspan><tspan dx="7">customer_id</tspan><tspan class="type" dx="8">integer</tspan></text>
+    <text x="83" y="826" class="field">order_timestamp <tspan class="type" dx="8">timestamp</tspan></text>
+    <text x="83" y="854" class="field">status <tspan class="type" dx="8">text</tspan></text>
+    <text x="83" y="882" class="field">payment_method <tspan class="type" dx="8">text</tspan></text>
+    <text x="83" y="944" class="panel-note">FK: customer_id → customers.customer_id</text>
+  </g>
+
+  <g>
+    <rect x="470" y="690" width="365" height="330" rx="13" class="card"/>
+    <path d="M470 703 Q470 690 483 690 H822 Q835 690 835 703 V738 H470 Z" class="card-header-blue"/>
+    <circle cx="496" cy="714" r="13" fill="#FFFFFF"/><text x="496" y="718" class="icon-text">T</text>
+    <text x="519" y="720" class="entity">order_items</text>
+    <text x="809" y="718" class="schema" text-anchor="end">TABLE</text>
+    <text x="488" y="770" class="field"><tspan class="key key-pk"> PK </tspan><tspan dx="7">order_item_id</tspan><tspan class="type" dx="8">integer</tspan></text>
+    <text x="488" y="798" class="field"><tspan class="key key-fk"> FK </tspan><tspan dx="7">order_id</tspan><tspan class="type" dx="8">integer</tspan></text>
+    <text x="488" y="826" class="field"><tspan class="key key-fk"> FK </tspan><tspan dx="7">product_id</tspan><tspan class="type" dx="8">integer</tspan></text>
+    <text x="488" y="854" class="field">quantity <tspan class="type" dx="8">smallint</tspan></text>
+    <text x="488" y="882" class="field">unit_price <tspan class="type" dx="8">numeric(12,2)</tspan></text>
+    <text x="488" y="910" class="field">discount_pct <tspan class="type" dx="8">numeric(5,2)</tspan></text>
+    <text x="488" y="974" class="panel-note">Grain transaksi: satu baris per item order.</text>
+  </g>
+
+  <rect x="65" y="1080" width="770" height="190" rx="14" class="callout"/>
+  <text x="88" y="1118" class="entity">Relasi sumber</text>
+  <text x="88" y="1155" class="callout-text">customers 1 ── N orders melalui customer_id</text>
+  <text x="88" y="1185" class="callout-text">orders 1 ── N order_items melalui order_id</text>
+  <text x="88" y="1215" class="callout-text">products 1 ── N order_items melalui product_id</text>
+  <rect x="65" y="1300" width="770" height="220" rx="14" fill="#F7F8FF" stroke="#E0E4FB"/>
+  <text x="88" y="1340" class="entity">Peran source</text>
+  <text x="88" y="1380" class="callout-text">PostgreSQL menyimpan order operasional dan menerbitkan perubahan</text>
+  <text x="88" y="1408" class="callout-text">ke publication Debezium. Snapshot awal dan insert/update/delete</text>
+  <text x="88" y="1436" class="callout-text">masuk ke Kafka sebelum didaratkan ke Bronze ClickHouse.</text>
+  <text x="88" y="1486" class="panel-note">SQL sumber: docker/postgres/init/10-schema.sql</text>
+
+  <!-- Ingestion and medallion layers -->
+  <rect x="920" y="170" width="750" height="1680" rx="22" class="panel"/>
+  <circle cx="962" cy="216" r="22" fill="#FFF4E8" stroke="#F0C28A" stroke-width="1.5"/>
+  <rect x="949" y="206" width="5" height="20" rx="2" fill="#F5A623"/>
+  <rect x="957" y="202" width="5" height="24" rx="2" fill="#E98B18"/>
+  <rect x="965" y="210" width="5" height="16" rx="2" fill="#D96B16"/>
+  <rect x="973" y="204" width="5" height="22" rx="2" fill="#F5A623"/>
+  <text x="997" y="222" class="panel-title">CDC &amp; Medallion · ClickHouse</text>
+  <text x="945" y="253" class="panel-note">Debezium/Kafka streaming dan CSV batch berakhir di layer raw</text>
+
+  <g>
+    <rect x="950" y="280" width="205" height="112" rx="14" class="card"/>
+    <circle cx="1052" cy="316" r="22" fill="#F3EEFF"/>
+    <path d="M1042 316h20M1052 306v20" stroke="#7047B8" stroke-width="2.5" stroke-linecap="round"/>
+    <circle cx="1042" cy="316" r="4" fill="#7047B8"/>
+    <circle cx="1062" cy="316" r="4" fill="#7047B8"/>
+    <circle cx="1052" cy="306" r="4" fill="#7047B8"/>
+    <circle cx="1052" cy="326" r="4" fill="#7047B8"/>
+    <text x="1052" y="355" class="flow-title">Debezium</text>
+    <text x="1052" y="375" class="flow-sub">PostgreSQL CDC</text>
+    <rect x="1180" y="280" width="205" height="112" rx="14" class="card"/>
+    <circle cx="1282" cy="316" r="22" fill="#FFF2E8"/>
+    <path d="M1273 304l-5 12 5 12M1282 304l-5 12 5 12M1291 304l-5 12 5 12" fill="none" stroke="#E45B2B" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="1282" y="355" class="flow-title">Kafka</text>
+    <text x="1282" y="375" class="flow-sub">topics per table</text>
+    <rect x="1410" y="280" width="225" height="112" rx="14" class="card"/>
+    <circle cx="1522" cy="316" r="22" fill="#F0F6FF"/>
+    <path d="M1512 307h10c4 0 6 3 6 6v3h-11c-4 0-6-2-6-5v-1c0-2 1-3 1-3zm20 18h-10c-4 0-6-3-6-6v-3h11c4 0 6 2 6 5v1c0 2-1 3-1 3z" fill="#3776AB"/>
+    <path d="M1512 307h10c4 0 6 3 6 6v3h-11c-4 0-6-2-6-5v-1c0-2 1-3 1-3z" fill="#FFD343"/>
+    <circle cx="1515" cy="310" r="1" fill="#3776AB"/>
+    <circle cx="1529" cy="322" r="1" fill="#FFD343"/>
+    <text x="1522" y="355" class="flow-title">Python consumer</text>
+    <text x="1522" y="375" class="flow-sub">insert Bronze, then commit</text>
+    <path d="M1155 336 H1172" class="line-flow"/>
+    <path d="M1385 336 H1402" class="line-flow"/>
+  </g>
+
+  <rect x="950" y="430" width="690" height="430" rx="15" fill="#F8FAFF" stroke="#DDE4F0" stroke-width="1.5"/>
+  <rect x="950" y="430" width="690" height="50" rx="15" fill="#EEF1FF"/>
+  <circle cx="978" cy="455" r="14" fill="#FFFFFF"/><text x="978" y="459" class="icon-text">B</text>
+  <text x="1003" y="461" class="entity">BRONZE · append-only raw</text>
+  <text x="1618" y="459" class="schema" text-anchor="end">ALL COLUMNS STRING</text>
+  <text x="976" y="516" class="schema">BATCH TABLES</text>
+  <text x="976" y="548" class="field">bronze.customers</text>
+  <text x="1290" y="548" class="field">bronze.products</text>
+  <text x="976" y="578" class="field">bronze.orders</text>
+  <text x="1290" y="578" class="field">bronze.order_items</text>
+  <rect x="973" y="598" width="642" height="52" rx="9" class="callout"/>
+  <text x="990" y="619" class="field-small">Mirror source fields as String · _source_file · _batch_id · _ingested_at</text>
+  <text x="990" y="638" class="field-small">Append-only · TTL 180 hari</text>
+  <text x="976" y="684" class="schema">CDC EVENT LOG</text>
+  <text x="976" y="714" class="field-small">bronze.cdc_events(topic, kafka_partition, kafka_offset, payload, received_at)</text>
+  <text x="976" y="744" class="field-small">bronze.cdc_event_payload: view untuk membuka envelope Debezium</text>
+  <text x="976" y="795" class="panel-note">Simpan data asal supaya dapat diaudit dan diproses ulang.</text>
+
+  <path d="M1295 860 V900" class="line-flow"/>
+  <text x="1310" y="888" class="rel">clean · cast · deduplicate</text>
+  <rect x="950" y="900" width="690" height="610" rx="15" fill="#F5FBF8" stroke="#D5EBE1" stroke-width="1.5"/>
+  <rect x="950" y="900" width="690" height="50" rx="15" fill="#E8F7F2"/>
+  <circle cx="978" cy="925" r="14" fill="#FFFFFF"/><text x="978" y="929" class="icon-text">S</text>
+  <text x="1003" y="931" class="entity">SILVER · typed &amp; standardized</text>
+  <text x="1618" y="929" class="schema" text-anchor="end">DEDUPLICATED</text>
+
+  <g>
+    <rect x="970" y="970" width="315" height="230" rx="11" class="card"/>
+    <text x="988" y="1000" class="entity">silver.customers</text>
+    <text x="988" y="1030" class="field-small">customer_id UInt32 · full_name String</text>
+    <text x="988" y="1052" class="field-small">email String · city/province LowCardinality</text>
+    <text x="988" y="1074" class="field-small">signup_date Date · gender LowCardinality</text>
+    <text x="988" y="1096" class="field-small">_loaded_at DateTime</text>
+
+    <rect x="1305" y="970" width="315" height="230" rx="11" class="card"/>
+    <text x="1323" y="1000" class="entity">silver.products</text>
+    <text x="1323" y="1030" class="field-small">product_id UInt32 · product_name String</text>
+    <text x="1323" y="1052" class="field-small">category/brand LowCardinality</text>
+    <text x="1323" y="1074" class="field-small">unit_price, cost_price Decimal(12,2)</text>
+    <text x="1323" y="1096" class="field-small">_loaded_at DateTime</text>
+
+    <rect x="970" y="1220" width="315" height="250" rx="11" class="card"/>
+    <text x="988" y="1250" class="entity">silver.orders</text>
+    <text x="988" y="1280" class="field-small">order_id, customer_id UInt32</text>
+    <text x="988" y="1302" class="field-small">order_ts DateTime · order_date Date</text>
+    <text x="988" y="1324" class="field-small">status, payment_method LowCardinality</text>
+    <text x="988" y="1346" class="field-small">_loaded_at DateTime</text>
+    <text x="988" y="1408" class="panel-note">FK logis: customer_id</text>
+
+    <rect x="1305" y="1220" width="315" height="250" rx="11" class="card"/>
+    <text x="1323" y="1250" class="entity">silver.order_items</text>
+    <text x="1323" y="1280" class="field-small">order_item_id, order_id, product_id UInt32</text>
+    <text x="1323" y="1302" class="field-small">quantity UInt16 · unit_price Decimal</text>
+    <text x="1323" y="1324" class="field-small">discount_pct Float32 · _loaded_at DateTime</text>
+    <text x="1323" y="1408" class="panel-note">FK logis: order_id, product_id</text>
+  </g>
+  <text x="974" y="1490" class="panel-note">Silver menolak record invalid; sumber CDC dipilih saat transformasi.</text>
+
+  <rect x="950" y="1540" width="690" height="286" rx="15" fill="#FFFCF5" stroke="#F0E2C7" stroke-width="1.5"/>
+  <rect x="950" y="1540" width="690" height="48" rx="15" fill="#FFF4DE"/>
+  <circle cx="978" cy="1564" r="14" fill="#FFFFFF"/><text x="978" y="1568" class="icon-text">M</text>
+  <text x="1003" y="1570" class="entity">META · observability</text>
+  <text x="972" y="1620" class="field-small">meta.pipeline_runs</text>
+  <text x="972" y="1642" class="field-small">run_id, stage, status, started_at, finished_at, message</text>
+  <text x="972" y="1682" class="field-small">meta.dq_results</text>
+  <text x="972" y="1704" class="field-small">run_id, check_name, layer, passed, actual, expected, checked_at</text>
+  <text x="972" y="1762" class="panel-note">Memantau status pipeline dan hasil data-quality checks.</text>
+  <text x="972" y="1798" class="panel-note">Batch ETL: Docker Compose run-on-demand · CDC consumer: container aktif.</text>
+
+  <!-- Gold star schema, marts, and dashboard -->
+  <rect x="1710" y="170" width="1250" height="1680" rx="22" class="panel"/>
+  <circle cx="1752" cy="216" r="22" class="icon-circle"/>
+  <rect x="1743" y="204" width="5" height="23" rx="2" fill="#5146D8"/>
+  <rect x="1751" y="210" width="5" height="17" rx="2" fill="#149879"/>
+  <rect x="1759" y="198" width="5" height="29" rx="2" fill="#D59832"/>
+  <text x="1787" y="222" class="panel-title">GOLD · star schema &amp; marts</text>
+  <text x="1735" y="253" class="panel-note">Grain fact_sales: satu baris = satu order item · Revenue dari status completed</text>
+
+  <g>
+    <rect x="1740" y="280" width="360" height="310" rx="13" class="card"/>
+    <path d="M1740 293 Q1740 280 1753 280 H2087 Q2100 280 2100 293 V328 H1740 Z" class="card-header-gold"/>
+    <circle cx="1766" cy="304" r="13" fill="#FFFFFF"/><text x="1766" y="308" class="icon-text">D</text>
+    <text x="1789" y="310" class="entity">dim_date</text>
+    <text x="2079" y="308" class="schema" text-anchor="end">DIMENSION</text>
+    <text x="1758" y="356" class="field-small"><tspan class="key key-pk"> PK </tspan><tspan dx="5">date_key UInt32</tspan></text>
+    <text x="1758" y="378" class="field-small">full_date Date · year UInt16</text>
+    <text x="1758" y="400" class="field-small">quarter UInt8 · month UInt8</text>
+    <text x="1758" y="422" class="field-small">month_name LowCardinality(String)</text>
+    <text x="1758" y="444" class="field-small">month_start Date</text>
+    <text x="1758" y="466" class="field-small">day_of_week UInt8</text>
+    <text x="1758" y="488" class="field-small">day_name LowCardinality(String)</text>
+    <text x="1758" y="510" class="field-small">is_weekend UInt8</text>
+
+    <rect x="2120" y="280" width="360" height="310" rx="13" class="card"/>
+    <path d="M2120 293 Q2120 280 2133 280 H2467 Q2480 280 2480 293 V328 H2120 Z" class="card-header-gold"/>
+    <circle cx="2146" cy="304" r="13" fill="#FFFFFF"/><text x="2146" y="308" class="icon-text">D</text>
+    <text x="2169" y="310" class="entity">dim_customer</text>
+    <text x="2459" y="308" class="schema" text-anchor="end">DIMENSION</text>
+    <text x="2138" y="356" class="field-small"><tspan class="key key-pk"> PK </tspan><tspan dx="5">customer_id UInt32</tspan></text>
+    <text x="2138" y="378" class="field-small">full_name String · email String</text>
+    <text x="2138" y="400" class="field-small">city LowCardinality(String)</text>
+    <text x="2138" y="422" class="field-small">province LowCardinality(String)</text>
+    <text x="2138" y="444" class="field-small">gender LowCardinality(String)</text>
+    <text x="2138" y="466" class="field-small">signup_date Date</text>
+
+    <rect x="2500" y="280" width="430" height="310" rx="13" class="card"/>
+    <path d="M2500 293 Q2500 280 2513 280 H2917 Q2930 280 2930 293 V328 H2500 Z" class="card-header-gold"/>
+    <circle cx="2526" cy="304" r="13" fill="#FFFFFF"/><text x="2526" y="308" class="icon-text">D</text>
+    <text x="2549" y="310" class="entity">dim_product</text>
+    <text x="2909" y="308" class="schema" text-anchor="end">DIMENSION</text>
+    <text x="2518" y="356" class="field-small"><tspan class="key key-pk"> PK </tspan><tspan dx="5">product_id UInt32</tspan></text>
+    <text x="2518" y="378" class="field-small">product_name String · category LowCardinality</text>
+    <text x="2518" y="400" class="field-small">brand LowCardinality(String)</text>
+    <text x="2518" y="422" class="field-small">unit_price Decimal(12,2)</text>
+    <text x="2518" y="444" class="field-small">cost_price Decimal(12,2)</text>
+    <text x="2518" y="466" class="field-small">margin_pct Float64</text>
+  </g>
+
+  <path d="M1920 590 V625 L2025 650" class="line-source"/>
+  <path d="M2300 590 V650" class="line-source"/>
+  <path d="M2715 590 V625 L2610 650" class="line-source"/>
+  <text x="1892" y="633" class="rel">1 : N</text>
+  <text x="2265" y="633" class="rel">1 : N</text>
+  <text x="2690" y="633" class="rel">1 : N</text>
+
+  <rect x="1740" y="650" width="1190" height="370" rx="14" class="card"/>
+  <path d="M1740 664 Q1740 650 1754 650 H2916 Q2930 650 2930 664 V704 H1740 Z" class="card-header-gold"/>
+  <circle cx="1768" cy="677" r="14" fill="#FFFFFF"/><text x="1768" y="681" class="icon-text">F</text>
+  <text x="1793" y="684" class="entity">fact_sales</text>
+  <text x="2908" y="681" class="schema" text-anchor="end">FACT · 1 BARIS / ORDER ITEM</text>
+  <line x1="2335" y1="720" x2="2335" y2="995" stroke="#E6EAF1" stroke-width="1.5"/>
+  <text x="1765" y="742" class="field-small"><tspan class="key key-pk"> PK </tspan><tspan dx="5">order_item_id UInt32</tspan></text>
+  <text x="1765" y="766" class="field-small">order_id UInt32</text>
+  <text x="1765" y="790" class="field-small"><tspan class="key key-fk"> FK </tspan><tspan dx="5">date_key UInt32 → dim_date</tspan></text>
+  <text x="1765" y="814" class="field-small">order_date Date · order_ts DateTime</text>
+  <text x="1765" y="838" class="field-small"><tspan class="key key-fk"> FK </tspan><tspan dx="5">customer_id UInt32 → dim_customer</tspan></text>
+  <text x="1765" y="862" class="field-small"><tspan class="key key-fk"> FK </tspan><tspan dx="5">product_id UInt32 → dim_product</tspan></text>
+  <text x="1765" y="886" class="field-small">status LowCardinality(String)</text>
+  <text x="1765" y="910" class="field-small">payment_method LowCardinality(String)</text>
+  <text x="2370" y="742" class="field-small">quantity UInt16 · unit_price Decimal(12,2)</text>
+  <text x="2370" y="766" class="field-small">gross_revenue Decimal(14,2)</text>
+  <text x="2370" y="790" class="field-small">discount_amount Decimal(14,2)</text>
+  <text x="2370" y="814" class="field-small">net_revenue Decimal(14,2)</text>
+  <text x="2370" y="838" class="field-small">cost_amount Decimal(14,2)</text>
+  <text x="2370" y="862" class="field-small">gross_profit Decimal(14,2)</text>
+  <rect x="2370" y="890" width="500" height="54" rx="9" class="callout"/>
+  <text x="2387" y="913" class="field-small">order_id menautkan item ke transaksi sumber;</text>
+  <text x="2387" y="932" class="field-small">dimensi analitik: tanggal, pelanggan, produk.</text>
+
+  <path d="M2335 1020 V1045" class="line-derived"/>
+  <text x="2360" y="1040" class="rel">agregasi ke data marts</text>
+
+  <g>
+    <rect x="1740" y="1060" width="575" height="135" rx="12" class="card"/>
+    <circle cx="1766" cy="1087" r="14" fill="#FFF4DE"/><text x="1766" y="1091" class="icon-text">M</text>
+    <text x="1790" y="1092" class="mart-title">mart_daily_sales · grain: hari</text>
+    <text x="1758" y="1125" class="mart-desc">order_date (PK), total_orders, completed_orders, cancelled_orders</text>
+    <text x="1758" y="1148" class="mart-desc">returned_orders, units_sold, net_revenue, gross_profit</text>
+
+    <rect x="2340" y="1060" width="590" height="135" rx="12" class="card"/>
+    <circle cx="2366" cy="1087" r="14" fill="#FFF4DE"/><text x="2366" y="1091" class="icon-text">M</text>
+    <text x="2390" y="1092" class="mart-title">mart_monthly_kpi · grain: bulan</text>
+    <text x="2358" y="1125" class="mart-desc">month (PK), total_orders, completed_orders, active_customers</text>
+    <text x="2358" y="1148" class="mart-desc">net_revenue, gross_profit, gross_margin_pct, avg_order_value</text>
+    <text x="2358" y="1171" class="mart-desc">cancel_rate_pct, mom_growth_pct</text>
+
+    <rect x="1740" y="1210" width="575" height="135" rx="12" class="card"/>
+    <circle cx="1766" cy="1237" r="14" fill="#FFF4DE"/><text x="1766" y="1241" class="icon-text">M</text>
+    <text x="1790" y="1242" class="mart-title">mart_category_performance</text>
+    <text x="1758" y="1275" class="mart-desc">grain / PK: month × category · orders, units_sold</text>
+    <text x="1758" y="1298" class="mart-desc">net_revenue, gross_profit, gross_margin_pct</text>
+
+    <rect x="2340" y="1210" width="590" height="135" rx="12" class="card"/>
+    <circle cx="2366" cy="1237" r="14" fill="#FFF4DE"/><text x="2366" y="1241" class="icon-text">M</text>
+    <text x="2390" y="1242" class="mart-title">mart_product_performance</text>
+    <text x="2358" y="1275" class="mart-desc">product_id (PK), product_name, category, brand</text>
+    <text x="2358" y="1298" class="mart-desc">units_sold, net_revenue, gross_profit, gross_margin_pct, revenue_rank</text>
+
+    <rect x="1740" y="1360" width="575" height="135" rx="12" class="card"/>
+    <circle cx="1766" cy="1387" r="14" fill="#FFF4DE"/><text x="1766" y="1391" class="icon-text">M</text>
+    <text x="1790" y="1392" class="mart-title">mart_customer_rfm</text>
+    <text x="1758" y="1425" class="mart-desc">customer_id (PK), last_order_date, recency_days, frequency</text>
+    <text x="1758" y="1448" class="mart-desc">monetary, r_score, f_score, m_score, segment</text>
+
+    <rect x="2340" y="1360" width="590" height="135" rx="12" class="card"/>
+    <circle cx="2366" cy="1387" r="14" fill="#FFF4DE"/><text x="2366" y="1391" class="icon-text">M</text>
+    <text x="2390" y="1392" class="mart-title">mart_province_sales · grain: provinsi</text>
+    <text x="2358" y="1425" class="mart-desc">province (PK), customers, orders, net_revenue</text>
+  </g>
+
+  <path d="M2930 850 H2944 V1650 H2930" class="line-source"/>
+  <rect x="1740" y="1530" width="1190" height="245" rx="15" fill="#F7F8FF" stroke="#DDE2F4" stroke-width="1.5"/>
+  <circle cx="1780" cy="1575" r="22" class="icon-circle"/>
+  <path d="M1770 1577c5-11 17-13 22-12-1 11-7 21-18 20 5-3 8-7 10-12-4 3-8 4-14 4z" fill="#6DB33F"/>
+  <path d="M1771 1587l17-17" stroke="#3F7D2A" stroke-width="1.5"/>
+  <text x="1818" y="1582" class="entity">Dashboard · Spring Boot REST + Chart.js</text>
+  <text x="1768" y="1628" class="field">Reads Gold metrics: gold.fact_sales + dimensions</text>
+  <text x="1768" y="1657" class="field">Reads freshness: meta.pipeline_runs · CDC feed: bronze.cdc_events</text>
+  <text x="1768" y="1706" class="panel-note">CDC events appear from Bronze; Gold KPIs update only after the pipeline processes them.</text>
+  <text x="1768" y="1740" class="panel-note">API supports date filters; category/province chart clicks open product drilldowns.</text>
+
+  <path d="M880 515 H920" class="line-flow"/>
+  <path d="M1640 1210 H1710" class="line-flow"/>
+  <text x="1645" y="1192" class="rel">typed data</text>
+
+  <text x="50" y="1915" class="panel-note">Legenda: PK = primary key · FK = foreign key / logical join · panah penuh = relasi atau aliran data · panah putus-putus = agregasi turunan.</text>
+  <text x="50" y="1943" class="panel-note">Sumber skema: docker/postgres/init/10-schema.sql · sql/02_silver/ddl.sql · sql/03_gold/ddl.sql · sql/04_cdc/ddl.sql</text>
+</svg>
