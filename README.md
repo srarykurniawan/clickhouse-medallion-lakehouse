@@ -210,9 +210,3 @@ SELECT check_name, passed, actual FROM meta.dq_results ORDER BY checked_at DESC 
 5. **Airflow / Dagster** untuk penjadwalan harian, plus alert ke Slack saat DQ gagal.
 6. **Incremental CDC ke Gold** agar metrik dashboard dapat menyegarkan diri setelah event Bronze diproses.
 7. **CI/CD** (GitHub Actions): lint SQL (sqlfluff), `pytest`, build Maven, jalankan pipeline di service container ClickHouse.
-
-## Tips memajang di portofolio
-
-- Tambahkan screenshot dashboard dan diagram arsitektur di bagian atas README.
-- Tulis dampak bisnis, misalnya *"Membangun pipeline medallion di ClickHouse dengan 12 automated DQ checks dan reconciliation revenue lintas layer; segmentasi RFM mengidentifikasi 322 Champions yang menyumbang ±39% revenue"* (sesuaikan angka dengan hasil run Anda).
-- Siapkan jawaban untuk: *kenapa ClickHouse, kenapa Bronze serba String, bagaimana menangani data terlambat (late-arriving), bagaimana membuatnya incremental.*
